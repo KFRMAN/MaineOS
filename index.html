@@ -1,0 +1,322 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MaineOS v1.5.0</title>
+    <style>
+        /* --- CSS: MaineOS Core --- */
+        :root {
+            --taskbar-bg: rgba(20, 20, 20, 0.85);
+            --win-border: #444;
+            --accent: #0078d7;
+            --term-green: #0f0;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            height: 100%; width: 100%;
+            overflow: hidden;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #222 url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=2072&auto=format&fit=crop') center/cover;
+        }
+
+        #desktop {
+            position: relative;
+            height: calc(100vh - 45px);
+            width: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            gap: 10px;
+        }
+
+        .desktop-icon {
+            width: 80px; text-align: center; color: white; cursor: pointer;
+            text-shadow: 1px 1px 3px black; padding: 10px; border-radius: 5px;
+            transition: background 0.2s; display: block;
+        }
+        .desktop-icon:hover { background: rgba(255,255,255,0.2); }
+
+        .window {
+            position: absolute; width: 500px; height: 350px;
+            background: #f0f0f0; border: 1px solid var(--win-border);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            display: flex; flex-direction: column; border-radius: 6px;
+            overflow: hidden; z-index: 10;
+        }
+
+        .window-header {
+            background: #eee; padding: 8px 12px; display: flex;
+            justify-content: space-between; align-items: center;
+            cursor: move; user-select: none; border-bottom: 1px solid #ccc;
+        }
+
+        .window-controls button { border: none; background: none; padding: 5px 10px; cursor: pointer; }
+        .btn-close:hover { background: #e81123; color: white; }
+        .btn-max:hover, .btn-min:hover { background: #ddd; }
+
+        .window-content { flex-grow: 1; overflow: auto; display: flex; flex-direction: column; }
+
+        /* Estilo Navegador */
+        .browser-bar { background: #ddd; padding: 5px; display: flex; gap: 5px; }
+        .browser-bar input { flex-grow: 1; padding: 5px; border: 1px solid #ccc; border-radius: 3px; }
+        .browser-frame { flex-grow: 1; border: none; background: white; }
+
+        /* Estilo Gestor */
+        .manager-list { padding: 10px; }
+        .manager-item { 
+            display: flex; justify-content: space-between; align-items: center;
+            background: white; padding: 10px; border-bottom: 1px solid #eee; gap: 5px;
+        }
+        .btn-force { background: #0078d7; color: white; border: none; padding: 4px 8px; border-radius: 3px; cursor: pointer; font-size: 12px; }
+
+        /* Terminal Style */
+        #terminal-body {
+            background: #000; color: var(--term-green);
+            font-family: 'Courier New', monospace; padding: 10px;
+            flex-grow: 1; overflow-y: auto; font-size: 14px;
+        }
+        .term-input-line { display: flex; align-items: center; background: #000; padding: 5px 10px; }
+        #term-input { background: transparent; border: none; color: white; outline: none; flex-grow: 1; }
+
+        #taskbar {
+            height: 45px; background: var(--taskbar-bg);
+            backdrop-filter: blur(12px); position: fixed;
+            bottom: 0; width: 100%; display: flex;
+            align-items: center; padding: 0 10px; color: white; z-index: 1000;
+        }
+        #start-btn { background: var(--accent); color: white; border: none; padding: 5px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        
+        #clock { margin-right: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="desktop">
+    <div class="desktop-icon" onclick="toggleApp('terminal')">
+        <div style="font-size: 40px;">📟</div>
+        <span>Terminal</span>
+    </div>
+    <div class="desktop-icon" onclick="toggleApp('constructor')">
+        <div style="font-size: 40px;">🛠️</div>
+        <span>Constructor</span>
+    </div>
+    <div class="desktop-icon" onclick="toggleApp('browser')">
+        <div style="font-size: 40px;">🌐</div>
+        <span>Navegador</span>
+    </div>
+    <div class="desktop-icon" onclick="toggleApp('manager')">
+        <div style="font-size: 40px;">📊</div>
+        <span>Gestor</span>
+    </div>
+</div>
+
+<div id="win-browser" class="window" style="display:none; top: 80px; left: 100px; width: 700px; height: 500px;">
+    <div class="window-header" onmousedown="dragElement(this.parentElement)">
+        <span>Maine Browser</span>
+        <div class="window-controls">
+            <button class="btn-min" onclick="toggleApp('browser')">_</button>
+            <button class="btn-max" onclick="maximizeWin('win-browser')">□</button>
+            <button class="btn-close" onclick="toggleApp('browser')">✕</button>
+        </div>
+    </div>
+    <div class="browser-bar">
+        <input type="text" id="browser-url" placeholder="Ingrese URL (https://...) o busque en Bing" onkeydown="if(event.key==='Enter') navigate()">
+        <button onclick="navigate()">Ir</button>
+    </div>
+    <iframe id="browser-frame" class="browser-frame" src="about:blank"></iframe>
+</div>
+
+<div id="win-manager" class="window" style="display:none; top: 150px; left: 450px;">
+    <div class="window-header" onmousedown="dragElement(this.parentElement)">
+        <span>Gestor de Apps</span>
+        <div class="window-controls">
+            <button class="btn-min" onclick="toggleApp('manager')">_</button>
+            <button class="btn-max" onclick="maximizeWin('win-manager')">□</button>
+            <button class="btn-close" onclick="toggleApp('manager')">✕</button>
+        </div>
+    </div>
+    <div class="window-content">
+        <div id="manager-list" class="manager-list">
+            <p style="padding:10px; color:#666">Cargando aplicaciones...</p>
+        </div>
+    </div>
+</div>
+
+<div id="win-terminal" class="window" style="display:none; top: 50px; left: 50px;">
+    <div class="window-header" onmousedown="dragElement(this.parentElement)">
+        <span>Terminal - MaineOS</span>
+        <div class="window-controls">
+            <button class="btn-min" onclick="toggleApp('terminal')">_</button>
+            <button class="btn-max" onclick="maximizeWin('win-terminal')">□</button>
+            <button class="btn-close" onclick="toggleApp('terminal')">✕</button>
+        </div>
+    </div>
+    <div class="window-content"><div id="terminal-body"><div id="terminal-output"></div></div><div class="term-input-line"><span>></span><input type="text" id="term-input" autocomplete="off" placeholder="Escriba 'help'..."></div></div>
+</div>
+
+<div id="win-constructor" class="window" style="display:none; top: 100px; left: 400px; width: 450px; height: 400px;">
+    <div class="window-header" onmousedown="dragElement(this.parentElement)">
+        <span>Maine Constructor</span>
+        <div class="window-controls">
+            <button class="btn-min" onclick="toggleApp('constructor')">_</button>
+            <button class="btn-max" onclick="maximizeWin('win-constructor')">□</button>
+            <button class="btn-close" onclick="toggleApp('constructor')">✕</button>
+        </div>
+    </div>
+    <div class="window-content"><div style="padding:15px; display:flex; flex-direction:column; gap:10px; height:100%; box-sizing:border-box;"><input type="text" id="new-app-name" placeholder="Nombre App"><input type="text" id="new-app-icon" placeholder="Emoji"><textarea id="new-app-code" style="flex-grow:1; font-family:monospace" placeholder="Código HTML"></textarea><button onclick="installApp()" style="background:#28a745; color:white; border:none; padding:10px; border-radius:4px; cursor:pointer">Instalar</button></div></div>
+</div>
+
+<nav id="taskbar"><button id="start-btn">Inicio</button><div style="flex-grow: 1;"></div><div id="clock">--:--</div></nav>
+
+<script>
+    let installedApps = [];
+
+    function updateClock() {
+        document.getElementById('clock').innerText = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+    }
+    setInterval(updateClock, 1000); updateClock();
+
+    function toggleApp(id) {
+        const win = document.getElementById('win-' + id);
+        if(!win) return;
+        win.style.display = (win.style.display === 'none') ? 'flex' : 'none';
+        if (win.style.display === 'flex') win.style.zIndex = "100";
+        if(id === 'manager') renderManager();
+    }
+
+    function maximizeWin(winId) {
+        const win = document.getElementById(winId);
+        if (win.style.width === "100%") {
+            win.style.width = "500px"; win.style.height = "350px"; win.style.top = "50px"; win.style.left = "50px";
+        } else {
+            win.style.width = "100%"; win.style.height = "calc(100vh - 45px)"; win.style.top = "0"; win.style.left = "0";
+        }
+    }
+
+    function navigate() {
+        const urlInput = document.getElementById('browser-url').value;
+        const frame = document.getElementById('browser-frame');
+        frame.src = urlInput.startsWith('http') ? urlInput : "https://www.bing.com/search?q=" + encodeURIComponent(urlInput);
+    }
+
+    function installApp() {
+        const name = document.getElementById('new-app-name').value;
+        const icon = document.getElementById('new-app-icon').value || '📦';
+        const code = document.getElementById('new-app-code').value;
+        const appId = 'custom-' + Date.now();
+        if (!name || !code) return alert("Faltan datos");
+
+        const iconDiv = document.createElement('div');
+        iconDiv.className = 'desktop-icon';
+        iconDiv.id = 'icon-' + appId;
+        iconDiv.onclick = () => toggleApp(appId);
+        iconDiv.innerHTML = `<div style="font-size: 40px;">${icon}</div><span>${name}</span>`;
+        document.getElementById('desktop').appendChild(iconDiv);
+
+        const newWin = document.createElement('div');
+        newWin.id = 'win-' + appId;
+        newWin.className = 'window';
+        newWin.style.cssText = "display:none; top:150px; left:150px;";
+        newWin.innerHTML = `
+            <div class="window-header" onmousedown="dragElement(this.parentElement)">
+                <span>${name}</span>
+                <div class="window-controls">
+                    <button onclick="document.getElementById('win-${appId}').style.display='none'">_</button>
+                    <button onclick="maximizeWin('win-${appId}')">□</button>
+                    <button onclick="document.getElementById('win-${appId}').remove(); document.getElementById('icon-${appId}').remove();">✕</button>
+                </div>
+            </div>
+            <div class="window-content">${code}</div>`;
+        document.body.appendChild(newWin);
+        installedApps.push({id: appId, name: name, icon: icon});
+        alert(`App "${name}" instalada.`);
+        toggleApp('constructor');
+    }
+
+    function renderManager() {
+        const list = document.getElementById('manager-list');
+        list.innerHTML = "<h3>Gestión de Procesos</h3>";
+        if(installedApps.length === 0) list.innerHTML += "<p>No hay apps personalizadas.</p>";
+        installedApps.forEach(app => {
+            const item = document.createElement('div');
+            item.className = 'manager-item';
+            item.innerHTML = `<span>${app.icon} ${app.name}</span> 
+                <div>
+                    <button class="btn-force" onclick="toggleApp('${app.id}')">Ejecutar</button>
+                    <button onclick="uninstallApp('${app.id}')" style="color:red; cursor:pointer; border:none; background:none;">Eliminar</button>
+                </div>`;
+            list.appendChild(item);
+        });
+    }
+
+    function uninstallApp(id) {
+        if(document.getElementById('icon-' + id)) document.getElementById('icon-' + id).remove();
+        if(document.getElementById('win-' + id)) document.getElementById('win-' + id).remove();
+        installedApps = installedApps.filter(a => a.id !== id);
+        renderManager();
+    }
+
+    // Terminal Potente v1.5.0
+    const termInput = document.getElementById('term-input');
+    termInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            const out = document.getElementById('terminal-output');
+            const fullCmd = termInput.value.trim();
+            const args = fullCmd.split(' ');
+            const cmd = args[0].toLowerCase();
+            
+            out.innerHTML += `<div><span style="color:#aaa">> ${fullCmd}</span></div>`;
+
+            switch(cmd) {
+                case 'help':
+                    out.innerHTML += "<div>Comandos: open [app], kill [id], cls, about, set-bg [url], apps, color [hex]</div>";
+                    break;
+                case 'open':
+                    if(args[1]) toggleApp(args[1]); else out.innerHTML += "<div>Uso: open terminal|browser|manager|constructor</div>";
+                    break;
+                case 'apps':
+                    out.innerHTML += "<div>Apps base: terminal, browser, manager, constructor</div>";
+                    installedApps.forEach(a => out.innerHTML += `<div>Instalada: ${a.id} (${a.name})</div>`);
+                    break;
+                case 'set-bg':
+                    if(args[1]) document.body.style.backgroundImage = `url('${args[1]}')`;
+                    break;
+                case 'kill':
+                    if(args[1] && document.getElementById('win-' + args[1])) {
+                        document.getElementById('win-' + args[1]).style.display = 'none';
+                        out.innerHTML += `<div>Proceso ${args[1]} detenido.</div>`;
+                    }
+                    break;
+                case 'cls': out.innerHTML = ''; break;
+                case 'about': out.innerHTML += 'MaineOS v1.5.0 Kernel - Terminal Activa'; break;
+                case 'color': if(args[1]) document.documentElement.style.setProperty('--accent', args[1]); break;
+                default: if(cmd !== '') out.innerHTML += `<div>'${cmd}' no reconocido. Escriba 'help'.</div>`;
+            }
+            termInput.value = '';
+            document.getElementById('terminal-body').scrollTop = 9999;
+        }
+    });
+
+    function dragElement(elmnt) {
+        var pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+        elmnt.onmousedown = (e) => {
+            if (e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT') return;
+            pos3 = e.clientX; pos4 = e.clientY;
+            document.onmouseup = () => { document.onmouseup = null; document.onmousemove = null; };
+            document.onmousemove = (e) => {
+                pos1 = pos3 - e.clientX; pos2 = pos4 - e.clientY;
+                pos3 = e.clientX; pos4 = e.clientY;
+                elmnt.style.top = (elmnt.offsetTop - pos2) + "px";
+                elmnt.style.left = (elmnt.offsetLeft - pos1) + "px";
+            };
+            elmnt.style.zIndex = "100";
+        };
+    }
+</script>
+</body>
+</html>
